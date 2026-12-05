@@ -6,6 +6,8 @@ ExternalProject_Add(vulkan
     UPDATE_COMMAND ""
     GIT_REMOTE_NAME origin
     GIT_TAG main
+    # Pinned with vulkan-header to v1.4.369; loader main builds against header v1.4.370.
+    GIT_RESET bdeb6dc40fe4330a7dda0aa630a5b80c65c5f8f3
     CONFIGURE_COMMAND ${EXEC} CONF=1 cmake -H<SOURCE_DIR> -B<BINARY_DIR>
         -G Ninja
         -DCMAKE_BUILD_TYPE=Release
