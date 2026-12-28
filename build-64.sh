@@ -67,6 +67,24 @@ scrub_libvpl_if_not_pinned() {
     fi
 }
 
+# A package whose checkout is gone while its download stamps survived is never
+# cloned again: ninja trusts the stamp, and the clone script skips itself while
+# *-gitclone-lastrun.txt is up to date. The source dir stays empty, and git run
+# in it by the update step falls through to this repository (Smart-Birds/Main
+# run 52334436846). Drop those stamps so the download really clones.
+reset_stamps_without_checkout() {
+    local info name stamp_dir
+    for info in "$buildroot"/build64/packages/*-prefix/src/*-stamp/*-gitinfo.txt; do
+        [ -f "$info" ] || continue
+        stamp_dir=$(dirname "$info")
+        name=$(basename "$info" -gitinfo.txt)
+        if [ -f "$stamp_dir/$name-download" ] && [ ! -d "$srcdir/$name/.git" ]; then
+            echo "$name has download stamps but no checkout; it will be cloned again" >&2
+            rm -f "$stamp_dir/$name-download" "$stamp_dir/$name-gitclone-lastrun.txt"
+        fi
+    done
+}
+
 build() {
     local clang_option=()
     if [ "$compiler" == "clang" ]; then
@@ -89,6 +107,7 @@ build() {
 
     # Scrub before download so ninja update never force-updates a deleted tree.
     scrub_libvpl_if_not_pinned
+    reset_stamps_without_checkout
 
     # Downloads must genuinely complete: a killed parallel git clone leaves
     # stale .git locks and missing objects, and the surviving "downloaded"
@@ -107,7 +126,8 @@ build() {
         # mkdir -p: git clone creates the per-package leaf dirs but needs
         # src_packages itself to exist.
         rm -rf "$srcdir" && mkdir -p "$srcdir"
-        find $buildroot/build64 -path "*-stamp/*" -name "*-download" -delete
+        # The lastrun file must go too, or the clone script skips the re-clone.
+        find $buildroot/build64 -path "*-stamp/*" \( -name "*-download" -o -name "*-gitclone-lastrun.txt" \) -delete
         sleep 5
     done
 
